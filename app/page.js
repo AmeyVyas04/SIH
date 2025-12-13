@@ -209,7 +209,7 @@ const HomePage = () => {
                   Practice
                 </h1>
                 <p className="text-base md:text-xl text-emerald-100 leading-relaxed">
-                  The world's most advanced Panchakarma management platform. Seamlessly blend ancient wisdom with cutting-edge technology.
+                  The worlds most advanced Panchakarma management platform. Seamlessly blend ancient wisdom with cutting-edge technology.
                 </p>
               </div>
               
