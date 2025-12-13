@@ -5,14 +5,15 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import Navbar from './navbar';
 
 const HomePage = () => {
-  const [isChatOpen, setIsChatOpen] = useState(false);
-  const [messages, setMessages] = useState([
-    { text: "Namaste! I'm your AI Ayurvedic assistant. How can I guide you on your wellness journey today?", sender: "bot" }
-  ]);
-  const [inputMessage, setInputMessage] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [currentTestimonial, setCurrentTestimonial] = useState(0);
-  const messagesEndRef = useRef(null);
+ const [isChatOpen, setIsChatOpen] = useState(false);
+const [messages, setMessages] = useState([
+  { text: "Namaste! I'm your AI Ayurvedic assistant. How can I guide you on your wellness journey today?", sender: "bot" }
+]);
+const [inputMessage, setInputMessage] = useState("");
+const [isLoading, setIsLoading] = useState(false);
+const [isRateLimited, setIsRateLimited] = useState(false); // ADDED HERE
+const [currentTestimonial, setCurrentTestimonial] = useState(0);
+const messagesEndRef = useRef(null);
 
   // Initialize Gemini AI with correct configuration
   const genAI = new GoogleGenerativeAI(process.env.NEXT_PUBLIC_GEMINI_API_KEY || '');
@@ -69,9 +70,15 @@ const generateGeminiResponse = async (userMessage) => {
       }
     );
     
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status}`);
-    }
+   if (!response.ok) {
+  const errorText = await response.text();
+  console.error("🚨 API Error Details:", response.status, errorText);
+  
+  if (response.status === 429) {
+    console.log("⏳ Rate limited - will retry after delay");
+    // Return a user-friendly message
+    return "I'm receiving too many requests right now. Please wait 30-60 seconds before asking another question.";
+  }}
     
     const data = await response.json();
     return data.candidates[0].content.parts[0].text;
@@ -95,26 +102,47 @@ const getFallbackResponse = (userMessage) => {
   return fallbacks[Math.floor(Math.random() * fallbacks.length)];
 };
 
-  const handleSendMessage = async () => {
-    if (inputMessage.trim() === "" || isLoading) return;
-    
-    // Add user message
-    const userMessage = inputMessage.trim();
-    setMessages(prev => [...prev, { text: userMessage, sender: "user" }]);
-    setInputMessage("");
-    
-    // Generate AI response
+const handleSendMessage = async () => {
+  if (inputMessage.trim() === "" || isLoading || isRateLimited) return;
+  
+  // Add user message
+  const userMessage = inputMessage.trim();
+  setMessages(prev => [...prev, { text: userMessage, sender: "user" }]);
+  setInputMessage("");
+  
+  // Generate AI response with better error handling
+  try {
     const aiResponse = await generateGeminiResponse(userMessage);
     
     // Add AI response
     setMessages(prev => [...prev, { text: aiResponse, sender: "bot" }]);
-  };
+    
+    // Check if response indicates rate limiting
+    if (aiResponse.includes("rate limit") || aiResponse.includes("429") || aiResponse.includes("wait")) {
+      setIsRateLimited(true);
+      // Auto-reset after 60 seconds
+      setTimeout(() => {
+        setIsRateLimited(false);
+        setMessages(prev => [...prev, { 
+          text: "Rate limit lifted! You can ask another question now.", 
+          sender: "bot" 
+        }]);
+      }, 60000);
+    }
+  } catch (error) {
+    console.error("Error in handleSendMessage:", error);
+    setMessages(prev => [...prev, { 
+      text: "Sorry, an unexpected error occurred. Please try again.", 
+      sender: "bot" 
+    }]);
+  }
+};
 
   const handleKeyPress = (e) => {
-    if (e.key === 'Enter' && !isLoading) {
-      handleSendMessage();
-    }
-  };
+  if (e.key === 'Enter' && !isLoading && !isRateLimited) { // Added !isRateLimited
+    handleSendMessage();
+  }
+};
 
   const therapies = [
     {
